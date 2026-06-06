@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth.token.role == 'admin';
+    }
+
+    function isRecruiter() {
+      return request.auth.token.role == 'recruiter';
+    }
+
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+
+    function isJobOwner() {
+      return request.auth.uid == resource.data.recruiterId || request.auth.uid == request.resource.data.recruiterId;
+    }
+
+    function isApplicationOwner() {
+      return request.auth.uid == resource.data.userId || request.auth.uid == request.resource.data.userId;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (isOwner(userId) || isRecruiter() || isAdmin());
+      allow create: if request.auth.uid == userId;
+      allow update, delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /jobs/{jobId} {
+      allow read: if true;
+      allow create: if (isRecruiter() && request.resource.data.recruiterId == request.auth.uid) || isAdmin();
+      allow update, delete: if isAdmin() || (isRecruiter() && resource.data.recruiterId == request.auth.uid);
+    }
+
+    match /recruiters/{recruiterId} {
+      allow read: if isSignedIn();
+      allow create: if (isRecruiter() && request.resource.data.userId == request.auth.uid) || isAdmin();
+      allow update, delete: if isAdmin() || (isRecruiter() && request.auth.uid == recruiterId);
+    }
+
+    match /resumes/{resumeId} {
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && (isOwner(resource.data.userId) || isRecruiter() || isAdmin());
+      allow update, delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /applications/{applicationId} {
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && (isApplicationOwner() || isRecruiter() || isAdmin());
+      allow update, delete: if isAdmin() || (isRecruiter() && resource.data.jobId != null);
+    }
+
+    match /analytics/{docId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == resource.data.userId);
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    match /jobMatches/{matchId} {
+      allow create: if isSignedIn();
+      allow read: if isSignedIn() && (isOwner(resource.data.userId) || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && isOwner(resource.data.userId);
+      allow update, delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
